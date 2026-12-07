@@ -1,0 +1,25 @@
+@host = http://localhost:5080
+
+### Liveness (no dependency checks)
+GET {{host}}/healthz/live
+
+### Readiness (settings + Experience Edge)
+GET {{host}}/healthz/ready
+
+### Full health report
+GET {{host}}/healthz/validate
+
+### All sites
+GET {{host}}/api/sites
+
+### Routes for a site
+GET {{host}}/api/sites/Heart/routes?language=en
+
+### Dictionary for a site
+GET {{host}}/api/sites/Heart/dictionary?language=en
+
+### Layout (rendered layout JSON for a route)
+GET {{host}}/api/layout?path=/&site=Heart&language=en
+
+### Item by path or ID
+GET {{host}}/api/items?path=/sitecore/content/AHA/Heart/Home&language=en
