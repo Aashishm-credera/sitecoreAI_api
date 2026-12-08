@@ -1,0 +1,59 @@
+name: '$(Build.Reason) triggered Sitecore deploy from $(Build.SourceBranchName)'
+
+trigger:
+  branches:
+    include:
+    - 'main'
+  paths:
+    exclude:
+    - '*.md'          #Exclude changes to mark up documents such as readme.md
+    - '*.ps1'         #Exclude changes to any powershell script files
+    - '.pipelines/*' #Exclude changes to pipeline yaml scripts
+
+extends:
+  template: templates/arc-api-release.yml
+  parameters:
+    AzureServiceConnection: "scon-sitecoreai-nonprod"
+    SolutionPath: src/Heart.Api
+    PackageManager: "dotnet"
+    Environments:
+      - env: DEV
+        # The deployRestriction property is used to control which branches can deploy to the environment. 
+        deployRestriction: ${{ eq(variables['Build.SourceBranch'], 'refs/heads/develop') }}
+        # The platformFile is used to specify the platform configuration for the environment.
+        platformFile: variables/platform/api.dev.json
+        # and appFile is used to specify the application variables used for the build.
+        appFile: variables/application/api.dev.json
+
+      - env: TEST
+        # The deployRestriction property is used to control which branches can deploy to the environment. 
+        deployRestriction: ${{ eq(variables['Build.SourceBranch'], 'refs/heads/develop') }}
+        # The platformFile is used to specify the platform configuration for the environment.
+        platformFile: variables/platform/api.test.json
+        # and appFile is used to specify the application variables used for the build.
+        appFile: variables/application/api.test.json
+
+      - env: UAT
+        # The deployRestriction property is used to control which branches can deploy to the environment. 
+        deployRestriction: ${{ eq(variables['Build.SourceBranch'], 'refs/heads/develop') }}
+        # The platformFile is used to specify the platform configuration for the environment.
+        platformFile: variables/platform/api.uat.json
+        # and appFile is used to specify the application variables used for the build.
+        appFile: variables/application/api.uat.json
+
+      - env: Pre-Prod
+        # The deployRestriction property is used to control which branches can deploy to the environment.
+        deployRestriction: ${{ eq(variables['Build.SourceBranch'], 'refs/heads/develop') }}
+        # The platformFile is used to specify the platform configuration for the environment.
+        platformFile: variables/platform/api.preprod.json
+        # and appFile is used to specify the application variables used for the build.
+        appFile: variables/application/api.preprod.json
+
+      - env: Production
+        # The deployRestriction property is used to control which branches can deploy to the environment.
+        deployRestriction: ${{ or(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/'), startsWith(variables['Build.SourceBranch'], 'refs/heads/hotfix'), eq(variables['Build.SourceBranch'], 'refs/heads/develop')) }}
+        # The platformFile is used to specify the platform configuration for the environment.
+        platformFile: variables/platform/api.production.json
+        # and appFile is used to specify the application variables used for the build.
+        appFile: variables/application/api.production.json
+        azureServiceConnection: "scon-sitecoreai-prod"

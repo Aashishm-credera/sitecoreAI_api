@@ -1,0 +1,25 @@
+{
+  "regions": [
+    {
+      "name": "primary",
+      "resourceGroup": "aha-uat-aoecxzo",
+      "appServiceName": "aha-uat-aoecxzo-app-api",
+      "slotName": "s01"
+    }
+  ],
+  "keyVaultName": "aha-uat-kv-app",
+  "infrastructureResourceGroup": "aha-uat",
+  "api": {
+    "framework": "dotnet",
+    "buildConfiguration": "Release",
+    "runtimeStack": "DOTNETCORE|10.0",
+    "appCommandLine": "dotnet api.dll",
+    "healthcheckEndpoint": "/healthz/ready"
+  },
+  "changeDetection": {
+    "name": "arc-api-dotnet",
+    "actions": {
+      "deploy": ["src/Heart.Api/**", "HeartApi.sln"]
+    }
+  }
+}

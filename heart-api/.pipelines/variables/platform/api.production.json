@@ -1,0 +1,31 @@
+{
+  "regions": [
+    {
+      "name": "primary",
+      "resourceGroup": "aha-prd-aoecxzo",
+      "appServiceName": "aha-prd-aoecxzo-app-api",
+      "slotName": "s01"
+    },
+    {
+      "name": "secondary",
+      "resourceGroup": "aha-prd-boecxzo",
+      "appServiceName": "aha-prd-boecxzo-app-api",
+      "slotName": "s01"
+    }
+  ],
+  "keyVaultName": "aha-prd-kv-app",
+  "infrastructureResourceGroup": "aha-prd",
+  "api": {
+    "framework": "dotnet",
+    "buildConfiguration": "Release",
+    "runtimeStack": "DOTNETCORE|10.0",
+    "appCommandLine": "dotnet api.dll",
+    "healthcheckEndpoint": "/healthz/ready"
+  },
+  "changeDetection": {
+    "name": "arc-api-dotnet",
+    "actions": {
+      "deploy": ["src/Heart.Api/**", "HeartApi.sln"]
+    }
+  }
+}

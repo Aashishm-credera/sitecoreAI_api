@@ -1,0 +1,140 @@
+parameters:
+  - name: AzureServiceConnection
+    type: string
+  - name: SolutionPath
+    type: string
+  - name: PackageManager
+    type: string
+  - name: Environments
+    type: object
+  - name: SelfHostedPool
+    type: string
+    default: ''
+  
+
+variables:
+  # Force deployment for manual change
+  - name: ForceDeploy
+    value: $[eq(variables['Build.Reason'], 'Manual')]
+
+stages:
+
+- ${{ each environment in parameters.Environments }}:
+  - ${{ if eq(environment.deployRestriction, true) }}:
+    # ══════════════════════════════════════════════════════════════
+    # Stage: Build and Deploy
+    # ══════════════════════════════════════════════════════════════
+    - stage: BuildAndDeploy_${{ replace(environment.env, '-', '_') }}
+      displayName: "${{ replace(environment.env, '-', '_') }} - API Build & Deploy"
+      dependsOn: 
+        # Environment deployments can depend on another environment being deployed first, e.g. Production can depend on UAT being deployed successfully first.
+        - ${{ if ne(environment.dependentEnvironment, '') }}:
+          - GoLive_${{ replace(environment.dependentEnvironment, '-', '_') }}
+      jobs:
+        - deployment: BuildDeployApi
+          displayName: "Build & Deploy API"
+          environment: ${{ environment.env }}
+          variables:
+            - ${{ if ne(environment.variableGroup, '') }}:
+              - group: ${{ environment.variableGroup }}
+          timeoutInMinutes: 120
+          pool:
+            ${{ if ne(parameters.SelfHostedPool, '') }}:
+              name: ${{ parameters.SelfHostedPool }}
+            ${{ else }}:
+              vmImage: ubuntu-latest
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+
+                  - ${{ if eq(environment.dummyEnvironment, true) }}:
+                    - script: echo "Dummy for ${{ environment.env }}"
+                      displayName: "Dummy Step"
+
+                  - ${{ else }}: 
+                    # Change detection diffs against, and pushes, a per-environment git anchor
+                    # (refs/deploy/*). It needs full history and write-back credentials:
+                    #   fetchDepth: 0        — a shallow checkout makes the diff unreliable (the task fails fast).
+                    #   persistCredentials   — lets the task push the anchor ref after a successful deploy.
+                    # The build service identity also needs Contribute on the repo so the ref push succeeds.
+                    - checkout: self
+                      path: 'code'
+                      fetchDepth: 0
+                      persistCredentials: true
+
+                    - task: DWApiApp@1
+                      displayName: "Arc: Build & Deploy API"
+                      name: BuildDeployStep
+                      inputs:
+                        Action: build-deploy
+                        ${{ if ne(environment.azureServiceConnection, '') }}:
+                          # Overridable azure subscription if environments require a different subscription to deploy to. i.e. production is in a different subscription to dev/test environments.
+                          AzureSubscription: ${{ environment.azureServiceConnection }}
+                        ${{ else }}:
+                          # If this environment is not dependent on another environment being deployed first, then we can use the current build's artifacts to perform a change detection diff.
+                          AzureSubscription: ${{ parameters.AzureServiceConnection }}
+                        EnvironmentName: ${{ environment.env }}
+                        PlatformFile: $(Agent.BuildDirectory)/code/.pipelines/${{ environment.platformFile }}
+                        AppFile: $(Agent.BuildDirectory)/code/.pipelines/${{ environment.appFile }}
+                        SolutionPath: $(Agent.BuildDirectory)/code/${{ parameters.SolutionPath }}
+                        PackageManager: ${{ parameters.PackageManager }}
+                        RunTests: ${{ environment.RunTests }}
+                        # Manual queue → force everything; push/CI → honour change detection.
+                        ForceDeploy: $(ForceDeploy)
+
+                    - task: PublishPipelineArtifact@1
+                      displayName: Publish Build Artifacts
+                      condition: succeededOrFailed()
+                      inputs:
+                        targetPath: $(BuildDeployStep.ArtifactsRoot)
+                        artifactName: api-builds_${{ environment.env }}
+                        publishLocation: pipeline
+
+    # ══════════════════════════════════════════════════════════════
+    # Stage: Go Live — swap slots and cache clear
+    # ══════════════════════════════════════════════════════════════
+    - stage: GoLive_${{ replace(environment.env, '-', '_') }}
+      displayName: "${{ replace(environment.env, '-', '_') }} Go Live"
+      dependsOn: BuildAndDeploy_${{ replace(environment.env, '-', '_') }}
+      # condition: >-
+      #   eq(
+      #     dependencies.BuildAndDeploy.outputs['Build_Deploy_Api.BuildDeployStep.DeployStatus_Production'],
+      #     'succeeded'
+      #   )
+      #condition: and(succeeded(), eq(dependencies.BuildAndDeploy_${{ replace(environment.env, '-', '_') }}.outputs['BuildDeployHead.BuildDeployHead.BuildDeploy.BuildPerformed'], 'true'))
+      jobs:
+        - deployment: SwapSlotsAndGoLive
+          displayName: "Swap Slots and Go Live"
+          environment: ${{ environment.env }}
+          variables:
+            - ${{ if ne(environment.variableGroup, '') }}:
+              - group: ${{ environment.variableGroup }}
+          pool:
+            ${{ if ne(parameters.SelfHostedPool, '') }}:
+              name: ${{ parameters.SelfHostedPool }}
+            ${{ else }}:
+              vmImage: ubuntu-latest
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                  - ${{ if eq(environment.dummyEnvironment, true) }}:
+                    - script: echo "Dummy for ${{ environment.env }}"
+                      displayName: "Dummy Step"
+
+                  - ${{ else }}: 
+                    - checkout: self
+                      path: 'code'
+
+                    - task: DWApiApp@1
+                      displayName: "Go Live"
+                      inputs:
+                        Action: go-live
+                        ${{ if ne(environment.azureServiceConnection, '') }}:
+                          # Overridable azure subscription if environments require a different subscription to deploy to. i.e. production is in a different subscription to dev/test environments.
+                          AzureSubscription: ${{ environment.azureServiceConnection }}
+                        ${{ else }}:
+                          # If this environment is not dependent on another environment being deployed first, then we can use the current build's artifacts to perform a change detection diff.
+                          AzureSubscription: ${{ parameters.AzureServiceConnection }}
+                        PlatformFile: $(Agent.BuildDirectory)/code/.pipelines/${{ environment.platformFile }}

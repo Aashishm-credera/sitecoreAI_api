@@ -1,0 +1,7 @@
+[
+  {
+    "name": "SitecoreAI__ContextId",
+    "value": "Secret:SitecoreEdgeContextIdProduction",
+    "target": "build|deploy"
+  }
+]
